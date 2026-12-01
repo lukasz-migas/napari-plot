@@ -74,6 +74,9 @@ class DragTool(EventedModel):
     panel : str, optional
         Joint-grid panel (``"joint"``, ``"top"`` or ``"right"``) of the last mouse press, so consumers of the tool's
         ``finished`` events can tell where a shape was drawn; None outside joint mode.
+    modifiers : ty.Tuple[str, ...]
+        Names of the keyboard modifiers (e.g. ``"Shift"``, ``"Alt"``) held when the last polygon, lasso or box selection
+        finished. It is set before `vertices`, so handlers of the `vertices` event can read it.
 
     The `shift`, `alt` and `ctrl` attributes hold values in order: `xmin, xmax, ymin, ymax`.
 
@@ -88,6 +91,7 @@ class DragTool(EventedModel):
     shift: Array[float, (4,)] = (0, 0, 0, 0)
     alt: Array[float, (4,)] = (0, 0, 0, 0)
     ctrl: Array[float, (4,)] = (0, 0, 0, 0)
+    modifiers: tuple[str, ...] = ()
 
     # instances of the the tools that are kept around - these are not evented
     _box = PrivateAttr(default_factory=BoxTool)

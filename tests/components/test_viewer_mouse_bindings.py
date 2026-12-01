@@ -213,3 +213,45 @@ def _polygon_click(binding, viewer: ViewerModel, point: tuple[float, float], *, 
     event.type = "mouse_release"
     with pytest.raises(StopIteration):
         next(drag)
+
+
+@pytest.mark.parametrize("modifiers", [(), ("Shift",), ("Alt",)])
+def test_lasso_publishes_modifiers_before_vertices(modifiers: tuple) -> None:
+    """Modifiers held on release are set before `vertices` fires and travel with the `selection` event."""
+    viewer, _ = _make_viewer(DragMode.LASSO)
+    viewer.add_scatter([[1, 1], [5, 5]])
+    seen = []
+    viewer.drag_tool.events.vertices.connect(lambda _event: seen.append(("vertices", viewer.drag_tool.modifiers)))
+    viewer.events.selection.connect(lambda event: seen.append(("selection", event.modifiers)))
+
+    points = [(0, 0), (3, 0), (3, 3), (0, 3)]
+    event = SimpleNamespace(type="mouse_press", button=1, modifiers=(), position=points[0], pos=np.zeros(2))
+    drag = lasso_select(viewer, event)
+    next(drag)
+    event.type = "mouse_move"
+    next(drag)
+    for point in points[1:]:
+        event.position = point
+        event.pos = np.asarray(point) * 10
+        next(drag)
+    event.type = "mouse_release"
+    event.modifiers = tuple(SimpleNamespace(name=name) for name in modifiers)  # vispy keys expose `name`
+    with pytest.raises(StopIteration):
+        next(drag)
+
+    assert seen == [("vertices", modifiers), ("selection", modifiers)]
+
+
+def test_box_selection_without_modifier_attribute_reports_none() -> None:
+    """Events without a `modifiers` attribute are treated as having none held."""
+    viewer, _ = _make_viewer(DragMode.BOX_SELECT)
+    viewer.drag_tool.modifiers = ("Shift",)
+    event = SimpleNamespace(type="mouse_press", button=1)
+    drag = box_select(viewer, event)
+    next(drag)
+    viewer.drag_tool.tool.position = (0, 2, 0, 2)
+    event.type = "mouse_release"
+    with pytest.raises(StopIteration):
+        next(drag)
+
+    assert viewer.drag_tool.modifiers == ()

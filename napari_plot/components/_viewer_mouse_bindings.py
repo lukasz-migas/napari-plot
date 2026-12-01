@@ -20,6 +20,18 @@ def _locked(event) -> bool:
     return bool(getattr(event, "joint_locked", False))
 
 
+def _modifier_names(event) -> tuple[str, ...]:
+    """Return the names of the keyboard modifiers held during `event` (vispy keys or plain strings)."""
+    return tuple(str(getattr(key, "name", key)) for key in getattr(event, "modifiers", ()) or ())
+
+
+def _finish_selection(viewer: "Viewer", event, cell) -> None:
+    """Publish the tool's vertices (with the held modifiers) and select data inside them."""
+    viewer.drag_tool.modifiers = _modifier_names(event)
+    viewer.drag_tool.vertices = viewer.drag_tool.tool.data
+    viewer._select_data(viewer.drag_tool.vertices, cell=cell, modifiers=viewer.drag_tool.modifiers)
+
+
 def polygon_select(viewer: "Viewer", event):
     """Enable polygon tool.
 
@@ -56,8 +68,7 @@ def polygon_select(viewer: "Viewer", event):
 
     # on release
     viewer.drag_tool.tool.finished = True
-    viewer.drag_tool.vertices = viewer.drag_tool.tool.data
-    viewer._select_data(viewer.drag_tool.vertices, cell=cell)
+    _finish_selection(viewer, event, cell)
     # viewer.drag_tool.tool.visible = False
 
 
@@ -96,8 +107,7 @@ def lasso_select(viewer: "Viewer", event):
         yield
     # on release
     viewer.drag_tool.tool.finished = True
-    viewer.drag_tool.vertices = viewer.drag_tool.tool.data
-    viewer._select_data(viewer.drag_tool.vertices, cell=cell)
+    _finish_selection(viewer, event, cell)
     # viewer.drag_tool.tool.visible = False
 
 
@@ -123,9 +133,10 @@ def box_select(viewer: "Viewer", event):
 
     # on release
     viewer.drag_tool.tool.color = color
+    viewer.drag_tool.modifiers = _modifier_names(event)
     viewer.drag_tool.vertices = viewer.drag_tool.tool.data
     viewer.drag_tool.tool.finished = True
-    viewer._select_data(viewer.drag_tool.vertices, cell=cell)
+    viewer._select_data(viewer.drag_tool.vertices, cell=cell, modifiers=viewer.drag_tool.modifiers)
     # viewer.drag_tool.tool.position = (0, 0, 0, 0)
     # viewer.drag_tool.tool.visible = False
 

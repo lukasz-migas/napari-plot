@@ -1423,8 +1423,14 @@ class ViewerModel(KeymapProvider, MousemapProviderPydantic, EventedModel):
             self.camera.mouse_zoom = active_layer.mouse_zoom
             self.update_status_from_cursor()
 
-    def _select_data(self, vertices: np.ndarray, *, cell: tuple[int, int] | None = None) -> None:
-        """Replace the selected indices in the visible, selected plot layers."""
+    def _select_data(
+        self, vertices: np.ndarray, *, cell: tuple[int, int] | None = None, modifiers: tuple[str, ...] = ()
+    ) -> None:
+        """Replace the selected indices in the visible, selected plot layers.
+
+        The `selection` event also carries the keyboard `modifiers` held when the selection finished, so consumers can
+        combine it with an earlier selection.
+        """
         valid = len(vertices) >= 3 and np.isfinite(vertices).all()
         if valid:
             span = np.ptp(vertices, axis=0)
@@ -1451,7 +1457,7 @@ class ViewerModel(KeymapProvider, MousemapProviderPydantic, EventedModel):
                 indices = set(np.flatnonzero(layer._selection_mask(layer_vertices)).tolist())
             layer.selected_data = indices
             selection[layer] = indices.copy()
-        self.events.selection(value=selection, vertices=vertices.copy())
+        self.events.selection(value=selection, vertices=vertices.copy(), modifiers=modifiers)
 
     def _on_joint_metadata_change(self, _event: Event | None = None) -> None:
         if self.canvas.grid.joint:
