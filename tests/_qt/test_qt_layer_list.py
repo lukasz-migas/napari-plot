@@ -325,3 +325,23 @@ def test_context_menu_keeps_host_napari_providers(
 
     np.testing.assert_array_equal(copied["scale"], (2, 3))
     assert list(store.iter_providers(Layer)) == layer_providers_before
+
+
+def test_adding_layer_does_not_emit_data_changed_before_insert(qtbot: QtBot) -> None:
+    """Proxy models must not see ``dataChanged`` for a row before ``rowsInserted`` (Qt 6.12.1 warns)."""
+    from napari_plot.components.viewer_model import ViewerModel
+
+    viewer = ViewerModel()
+    view = QtLayerList(viewer.layers)
+    qtbot.addWidget(view)
+    model = view.model().sourceModel()
+    signals: list[str] = []
+    model.rowsInserted.connect(lambda *_: signals.append("inserted"))
+    model.dataChanged.connect(lambda *_: signals.append("changed"))
+
+    viewer.add_layer(Points(np.zeros((1, 2)), name="points"))
+    assert signals[0] == "inserted"
+
+    signals.clear()
+    viewer.layers[0].visible = False
+    assert "changed" in signals

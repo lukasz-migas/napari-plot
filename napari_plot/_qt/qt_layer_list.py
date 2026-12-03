@@ -26,6 +26,9 @@ from qtpy.QtWidgets import QAction, QMenu, QStyleOptionViewItem, QWidget
 from napari_plot.layers._grouping import LAYER_GROUP_KEY, get_layer_group
 from napari_plot.resources import ICONS
 
+# Evented-list events handled by begin/end row calls rather than ``dataChanged``.
+_STRUCTURAL_EVENTS = frozenset({"inserting", "inserted", "removing", "removed", "moving", "moved", "reordered"})
+
 _LAYER_ICONS = {
     "areas": "mdi.chart-areaspline",
     "band": "mdi.chart-bell-curve",
@@ -132,6 +135,18 @@ def _remove_image_actions(menu: QMenu, layer_list: LayerList) -> None:
 
 class _LayerListModel(QtLayerListModel):
     """Expose group membership and thumbnails with Qt-owned pixel storage."""
+
+    def _process_event(self, event: Any) -> None:
+        """Emit ``dataChanged`` for layer events, but not for list structure changes.
+
+        Row inserts, removals and moves already reach views via begin/end row calls. The plot
+        ``ViewerModel`` connects to ``layers.events`` early, so the relayed ``inserted`` event runs
+        before ``endInsertRows`` and a ``dataChanged`` for the new row reaches proxy models before
+        they know the row exists (Qt >= 6.12.1 warns "invalid range in dataChanged()").
+        """
+        if getattr(event, "type", None) in _STRUCTURAL_EVENTS:
+            return
+        super()._process_event(event)
 
     def data(self, index: QModelIndex | QPersistentModelIndex, role: int = Qt.ItemDataRole.DisplayRole) -> Any:
         """Return row data, with group membership in the tooltip."""
