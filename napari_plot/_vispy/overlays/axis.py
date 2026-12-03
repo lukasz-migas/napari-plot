@@ -9,13 +9,16 @@ import numpy as np
 from vispy.scene import AxisWidget
 from vispy.scene.widgets import Grid
 
-from napari_plot._vispy.components.axis import _tick_label_sizes, rotated_label_growth
+from napari_plot._vispy.components.axis import _tick_label_sizes, elide_labels, fit_rotated_labels
 from napari_plot.components.axis import AxisScale
 
 if TYPE_CHECKING:
     from napari.utils.events import Event
 
     from napari_plot.components.canvas import PlotGridCell
+
+# category labels may take at most this share of the plot height (x-axis) or width (y-axis); longer ones are elided
+MAX_TICK_LABEL_FRACTION = 0.4
 
 
 def _format_categories(categories: tuple[str, ...] | None, formatter: Callable[[str], str] | None) -> tuple[str, ...]:
@@ -43,6 +46,7 @@ class VispyAxisVisual:
         self._viewer = viewer
         self._cell_model: PlotGridCell | None = None
         self._own_formatter = False
+        self._size_parent: Grid | None = None  # the grid whose size limits the space of the tick labels
 
         self.node = AxisWidget(
             axis_font_size=10,
@@ -72,6 +76,31 @@ class VispyAxisVisual:
         self._on_max_size_change(None)
         self.on_tick_formatter_change(None)
         self._on_tick_options_change()
+        self.node.events.parent_change.connect(self._on_parent_change)
+
+    def _on_parent_change(self, _evt=None) -> None:
+        """Follow the size of the grid that holds the axis, which limits how much space the tick labels may take."""
+        parent = self.node.parent if isinstance(self.node.parent, Grid) else None
+        if parent is self._size_parent:
+            return
+        if self._size_parent is not None:
+            self._size_parent.events.resize.disconnect(self._update_label_space)
+        self._size_parent = parent
+        if parent is not None:
+            parent.events.resize.connect(self._update_label_space)
+        self._update_label_space()
+
+    def _max_label_growth(self) -> float:
+        """Return the most extra space the tick labels may take: a share of the height (x) or width (y) of the plot."""
+        grid = self.node.parent
+        size = 0.0
+        if isinstance(grid, Grid):
+            size = float(grid.height if self.dimension == "x" else grid.width)
+        return MAX_TICK_LABEL_FRACTION * size if size > 0 else np.inf
+
+    def _category_labels(self) -> tuple[str, ...]:
+        """Return the formatted category labels, before they are elided to fit."""
+        return _format_categories(self._axis_setting("categories"), self._axis_setting("category_formatter"))
 
     def configure_cell(
         self, cell: PlotGridCell | None, *, label_visible: bool = True, own_formatter: bool = False
@@ -142,7 +171,7 @@ class VispyAxisVisual:
         self._update_label_space()
         self._refresh_tick_layout()
 
-    def _update_label_space(self) -> None:
+    def _update_label_space(self, _evt=None) -> None:
         """Make room for the tick labels (only needed by axes with long category labels)."""
 
     def _set_size_limit(self, name: str, value: float) -> None:
@@ -213,6 +242,7 @@ class VispyXAxisVisual(VispyAxisVisual):
         self._on_rotation_change()
         self._on_thin_change()
         self._on_scale_change()
+        self._on_parent_change()
 
     def configure_cell(
         self, cell: PlotGridCell | None, *, label_visible: bool = True, own_formatter: bool = False
@@ -236,17 +266,27 @@ class VispyXAxisVisual(VispyAxisVisual):
         self._refresh_tick_layout()
 
     def _label_growth(self) -> float:
-        """Return the extra height that rotated category labels need."""
+        """Fit the rotated category labels and return the extra height they need.
+
+        Labels too long for `MAX_TICK_LABEL_FRACTION` of the plot height are elided, so that the plot keeps its room.
+        """
         ticker = getattr(self.node.axis, "ticker", None)
+        if ticker is None:
+            return 0.0
+        labels = self._category_labels()
+        ticker.category_labels = labels
         rotation = float(self._setting("x_tick_rotation"))
-        if ticker is None or rotation == 0 or self._axis_setting("scale") is not AxisScale.CATEGORICAL:
+        if not labels or rotation == 0 or self._axis_setting("scale") is not AxisScale.CATEGORICAL:
             return 0.0
         try:
-            return rotated_label_growth(self.node.axis, ticker.category_labels, rotation)
+            ticker.category_labels, growth = fit_rotated_labels(
+                self.node.axis, labels, rotation, self._max_label_growth()
+            )
         except AttributeError:  # not attached to a canvas yet
             return 0.0
+        return growth
 
-    def _update_label_space(self) -> None:
+    def _update_label_space(self, _evt=None) -> None:
         """Grow the axis and move its label down to fit rotated category labels."""
         growth = self._label_growth()
         self._set_size_limit("height_max", self._viewer.axis.x_max_size + growth)
@@ -283,6 +323,7 @@ class VispyYAxisVisual(VispyAxisVisual):
         self._viewer.axis.events.y_thin_categories.connect(self._on_thin_change)
         self._on_thin_change()
         self._on_scale_change()
+        self._on_parent_change()
 
     def _on_thin_change(self, _evt=None) -> None:
         """Show or hide overlapping category labels."""
@@ -299,21 +340,31 @@ class VispyYAxisVisual(VispyAxisVisual):
         self._update_label_space()
 
     def _label_growth(self) -> float:
-        """Return the extra width that category labels wider than the default label space need."""
+        """Fit the category labels and return the extra width they need beyond the default label space.
+
+        Labels too long for `MAX_TICK_LABEL_FRACTION` of the plot width are elided, so that the plot keeps its room.
+        """
         ticker = getattr(self.node.axis, "ticker", None)
-        labels = getattr(ticker, "category_labels", ())
-        if not labels or self._axis_setting("scale") is not AxisScale.CATEGORICAL:
+        if ticker is None:
             return 0.0
-        try:
-            widths, _ = _tick_label_sizes(self.node.axis, labels)
-        except AttributeError:  # not attached to a canvas yet
+        labels = self._category_labels()
+        ticker.category_labels = labels
+        if not labels or self._axis_setting("scale") is not AxisScale.CATEGORICAL:
             return 0.0
         # the axis title sits `y_label_margin` from the axis line: keep the tick labels and the title apart
         axis = self._viewer.axis
-        needed = float(np.max(widths)) + axis.y_tick_margin + 2 * self._setting("label_size")
-        return max(0.0, needed - axis.y_label_margin)
+        reserved = axis.y_tick_margin + 2 * self._setting("label_size") - axis.y_label_margin
+        try:
+            widths, _ = _tick_label_sizes(self.node.axis, labels)
+            max_growth = self._max_label_growth()
+            if float(np.max(widths)) + reserved > max_growth:
+                ticker.category_labels = elide_labels(self.node.axis, labels, max(max_growth - reserved, 0.0))
+                widths, _ = _tick_label_sizes(self.node.axis, ticker.category_labels)
+        except AttributeError:  # not attached to a canvas yet
+            return 0.0
+        return max(0.0, float(np.max(widths)) + reserved)
 
-    def _update_label_space(self) -> None:
+    def _update_label_space(self, _evt=None) -> None:
         """Widen the axis and move its title out to fit long category labels."""
         growth = self._label_growth()
         self._set_size_limit("width_max", self._viewer.axis.y_max_size + growth)

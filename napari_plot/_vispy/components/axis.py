@@ -10,6 +10,7 @@ from itertools import pairwise
 
 import numpy as np
 import vispy.visuals.axis
+from qtpy.QtCore import Qt
 from qtpy.QtGui import QFont, QFontMetricsF
 from vispy.visuals.axis import Ticker as _Ticker, _get_ticks_talbot
 
@@ -79,17 +80,31 @@ def _visible_tick_mask(values: np.ndarray, domain: np.ndarray) -> np.ndarray:
     return (fractions > -0.0001) & (fractions < 1.0001)
 
 
-def _tick_label_sizes(axis: ty.Any, labels: ty.Sequence[str]) -> tuple[np.ndarray, np.ndarray]:
-    """Measure the unrotated width and height of each label in logical pixels."""
+def _tick_font_metrics(axis: ty.Any) -> tuple[QFontMetricsF, float]:
+    """Return the metrics of the tick label font and the factor that converts them to logical pixels."""
     text = axis._text
     font = QFont(text.face)
     font.setPointSizeF(float(axis.tick_font_size))
     font.setBold(bool(text.bold))
     font.setItalic(bool(text.italic))
     metrics = QFontMetricsF(font)
-
     font_dpi = float(metrics.fontDpi())
-    dpi_scale = float(axis.transforms.dpi) / font_dpi if font_dpi > 0 else 1.0
+    return metrics, float(axis.transforms.dpi) / font_dpi if font_dpi > 0 else 1.0
+
+
+def elide_labels(axis: ty.Any, labels: ty.Sequence[str], max_width: float) -> tuple[str, ...]:
+    """Shorten every line of each label to at most `max_width` logical pixels, ending it with an ellipsis."""
+    metrics, dpi_scale = _tick_font_metrics(axis)
+    width = max(max_width, 0.0) / dpi_scale
+    return tuple(
+        "\n".join(metrics.elidedText(line, Qt.TextElideMode.ElideRight, width) for line in label.split("\n"))
+        for label in labels
+    )
+
+
+def _tick_label_sizes(axis: ty.Any, labels: ty.Sequence[str]) -> tuple[np.ndarray, np.ndarray]:
+    """Measure the unrotated width and height of each label in logical pixels."""
+    metrics, dpi_scale = _tick_font_metrics(axis)
     # labels may span several lines (e.g. wrapped categories): use the widest line and the stacked height
     widths = np.asarray(
         [max(metrics.horizontalAdvance(line) for line in label.split("\n")) for label in labels], dtype=float
@@ -133,6 +148,26 @@ def rotated_label_growth(axis: ty.Any, labels: ty.Sequence[str], rotation: float
     angle = np.radians(rotation)
     rotated = widths * abs(np.sin(angle)) + heights * abs(np.cos(angle))
     return max(0.0, float(np.max(rotated) - np.max(heights)))
+
+
+def fit_rotated_labels(
+    axis: ty.Any, labels: ty.Sequence[str], rotation: float, max_growth: float
+) -> tuple[tuple[str, ...], float]:
+    """Return the labels, elided where needed so that rotating them grows the axis by at most `max_growth` pixels.
+
+    Also returns the growth (see `rotated_label_growth`) of the returned labels.
+    """
+    labels = tuple(labels)
+    growth = rotated_label_growth(axis, labels, rotation)
+    if growth <= max_growth:
+        return labels, growth
+    _, heights = _tick_label_sizes(axis, labels)
+    angle = np.radians(rotation)
+    sin, cos = abs(np.sin(angle)), abs(np.cos(angle))
+    # a label of width w and height h is w * sin + h * cos tall once rotated
+    max_width = (max_growth + float(np.max(heights)) * (1 - cos)) / sin
+    labels = elide_labels(axis, labels, max_width)
+    return labels, rotated_label_growth(axis, labels, rotation)
 
 
 def _tick_labels_overlap(

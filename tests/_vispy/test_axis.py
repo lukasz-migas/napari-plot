@@ -18,6 +18,7 @@ from napari_plot._vispy.components.axis import (
     _tick_label_extents,
     _tick_label_sizes,
     _tick_labels_overlap,
+    fit_rotated_labels,
     rotated_label_growth,
 )
 from napari_plot.components.axis import TickNotation
@@ -422,6 +423,24 @@ def test_rotated_label_growth_uses_the_longest_label(qapp) -> None:
     np.testing.assert_allclose(rotated_label_growth(axis, labels, 90.0), widths.max() - heights.max())
 
 
+def test_fit_rotated_labels_elides_labels_that_grow_too_much(qapp) -> None:
+    """Labels that fit are kept; longer ones are elided so the rotated labels stay within the allowed growth."""
+    axis = _make_axis(tick_font_size=12.0)
+    labels = ["short", "221114_IMS_BlockQC_Set2_Slide5_NEG__roi=#0_mz=fix"]
+    growth = rotated_label_growth(axis, labels, 90.0)
+
+    assert fit_rotated_labels(axis, labels, 90.0, growth) == (tuple(labels), growth)
+
+    fitted, fitted_growth = fit_rotated_labels(axis, labels, 90.0, growth / 2)
+    assert fitted[0] == "short"
+    assert fitted[1].endswith("\N{HORIZONTAL ELLIPSIS}")
+    assert fitted_growth <= growth / 2 + 1e-6
+
+    fitted, fitted_growth = fit_rotated_labels(axis, labels, 45.0, 20.0)
+    assert fitted[1].endswith("\N{HORIZONTAL ELLIPSIS}")
+    assert fitted_growth <= 20.0 + 1e-6
+
+
 def test_categorical_ticker_can_keep_every_label(monkeypatch) -> None:
     """Without thinning, every category label is kept even when labels overlap."""
     monkeypatch.setattr(axis_module, "_tick_label_extents", lambda _axis, labels: np.full(len(labels), 100.0))
@@ -451,6 +470,28 @@ def test_x_tick_rotation_rotates_labels_and_grows_axis(make_napari_plot_viewer) 
     assert node.height_max == viewer.axis.x_max_size
 
 
+def test_long_rotated_x_categories_are_elided_to_keep_the_plot(make_napari_plot_viewer) -> None:
+    """Rotated category labels take at most a share of the plot height; longer ones are elided."""
+    from napari_plot._vispy.overlays.axis import MAX_TICK_LABEL_FRACTION
+
+    viewer = make_napari_plot_viewer()
+    x_axis = viewer.window._qt_viewer.canvas.x_axis
+    node = x_axis.node
+    grid_height = float(node.parent.height)
+    assert grid_height > 0
+
+    categories = tuple(f"221114_IMS_BlockQC_Set{index}_Slide{index}_NEG__roi=#0_mz=fix" * 4 for index in range(3))
+    viewer.axis.x_categories = categories
+    viewer.axis.x_tick_rotation = 90
+
+    assert node.height_max <= viewer.axis.x_max_size + MAX_TICK_LABEL_FRACTION * grid_height + 1e-6
+    assert all(label.endswith("\N{HORIZONTAL ELLIPSIS}") for label in node.axis.ticker.category_labels)
+    assert viewer.axis.x_categories == categories  # only the displayed labels are shortened
+
+    viewer.axis.x_tick_rotation = 0
+    assert node.axis.ticker.category_labels == categories
+
+
 def test_long_y_categories_widen_axis(make_napari_plot_viewer) -> None:
     """Category labels wider than the default label space widen the y-axis and move its title out."""
     viewer = make_napari_plot_viewer()
@@ -467,6 +508,24 @@ def test_long_y_categories_widen_axis(make_napari_plot_viewer) -> None:
     viewer.axis.y_categories = None
     assert node.width_max == viewer.axis.y_max_size
     assert node.axis.axis_label_margin == viewer.axis.y_label_margin
+
+
+def test_long_y_categories_are_elided_to_keep_the_plot(make_napari_plot_viewer) -> None:
+    """Category labels take at most a share of the plot width; longer ones are elided."""
+    from napari_plot._vispy.overlays.axis import MAX_TICK_LABEL_FRACTION
+
+    viewer = make_napari_plot_viewer()
+    node = viewer.window._qt_viewer.canvas.y_axis.node
+    grid_width = float(node.parent.width)
+    assert grid_width > 0
+
+    categories = ("221114_IMS_BlockQC_Set2_Slide5_NEG__roi=#0_mz=fix" * 6, "B")
+    viewer.axis.y_categories = categories
+
+    assert node.width_max <= viewer.axis.y_max_size + MAX_TICK_LABEL_FRACTION * grid_width + 1e-6
+    assert node.axis.ticker.category_labels[0].endswith("\N{HORIZONTAL ELLIPSIS}")
+    assert node.axis.ticker.category_labels[1] == "B"
+    assert viewer.axis.y_categories == categories  # only the displayed labels are shortened
 
 
 def test_thin_categories_reaches_both_tickers(make_napari_plot_viewer) -> None:
