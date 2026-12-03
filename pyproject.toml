@@ -67,7 +67,7 @@ Documentation = "https://lukasz-migas.github.io/napari-plot/"
 [project.optional-dependencies]
 stats = [
     "matplotlib",
-    "pandas",
+    "pandas>=2.2,<4",
     "scipy",
     "seaborn>=0.13.2,<0.14",
 ]
