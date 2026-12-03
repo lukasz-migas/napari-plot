@@ -129,7 +129,8 @@ jobs:
           PYTHONUNBUFFERED: "1"
         run: >
           uv run python -X faulthandler
-          -m coverage run -p -m pytest -v --color=yes
+          -m pytest -v --color=yes -n auto
+          --cov=napari_plot --cov-report=
 
       - name: Install GDB
         if: failure() && runner.os == 'Linux' && matrix.backend == 'pyqt6'

@@ -63,6 +63,10 @@ def test_invalid_session_preserves_existing_layers(tmp_path: Path) -> None:
 
 
 def test_open_with_native_reader(tmp_path: Path) -> None:
+    from napari.plugins import _initialize_plugins
+
+    # readers come from npe2 plugins, which are otherwise only discovered once a Qt viewer is created
+    _initialize_plugins()
     data = np.arange(15, dtype=np.float64).reshape(3, 5)
     path = tmp_path / "image.npy"
     np.save(path, data)

@@ -47,6 +47,23 @@ def _cleanup_pyqt6_before_shutdown(qapp: QApplication) -> ty.Iterator[None]:
     gc.collect()
 
 
+@pytest.hookimpl(wrapper=True, tryfirst=True)
+def pytest_runtest_protocol(item: pytest.Item, nextitem: pytest.Item | None) -> ty.Generator[None, object, object]:
+    """Pause the cyclic GC while a test runs and collect the youngest generation once it has been torn down.
+
+    Viewers create many reference cycles, so the automatic GC keeps scanning the whole (growing) heap during tests,
+    and it may free Qt objects at an arbitrary moment (e.g. inside a paint event). With the GC paused, nothing gets
+    promoted out of generation 0, so collecting only that generation reclaims everything the test created without
+    scanning the whole heap.
+    """
+    gc.disable()
+    try:
+        return (yield)
+    finally:
+        gc.enable()
+        gc.collect(0)
+
+
 def pytest_addoption(parser):
     parser.addoption(
         _SHOW_VIEWER,
@@ -176,9 +193,9 @@ def make_napari_plot_viewer(qtbot, request: FixtureRequest):
         # else:
         viewer.close()
 
-    gc.collect()
-
+    # NOTE: no full `gc.collect()` here - `pytest_runtest_protocol` collects once the test has been torn down
     if request.config.getoption(_SAVE_GRAPH_OPNAME):
+        gc.collect()
         fail_obj_graph(QtViewer)
 
     # _do_not_inline_below = len(QtViewer._instances)
