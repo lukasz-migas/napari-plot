@@ -116,3 +116,17 @@ def test_horizontal_log_colorbar_renders_in_grid_cell(make_napari_plot_viewer) -
     viewer.canvas.grid.enabled = False
     assert visual.node.parent is None
     assert bar.visible
+
+
+def test_colorbar_drawn_without_out_of_range_colors() -> None:
+    from napari.utils.colormaps import Colormap
+
+    from napari_plot._vispy.overlays.colorbar import _in_range
+
+    plain = Colormap([[0, 0, 0, 1], [1, 1, 1, 1]], name="plain_test")
+    assert _in_range(plain) is plain
+    clipped = Colormap([[0, 0, 0, 1], [1, 1, 1, 1]], name="clipped_test", low_color="transparent")
+    bar = _in_range(clipped)
+    assert bar.low_color is None
+    assert bar.high_color is None
+    np.testing.assert_array_equal(bar.colors, clipped.colors)

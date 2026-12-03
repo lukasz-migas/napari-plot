@@ -69,12 +69,18 @@ def categorical_color_fn(
     return lambda _index, _hue: single
 
 
-def colormap_from_mpl(cmap: Any) -> Any:
-    """Convert a matplotlib colormap into a napari ``Colormap`` named after its colors (stable, unique)."""
+def colormap_from_mpl(cmap: Any, *, transparent_below: bool = False) -> Any:
+    """Convert a matplotlib colormap into a napari ``Colormap`` named after its colors (stable, unique).
+
+    With ``transparent_below``, values below the contrast limits are not drawn (transparent ``low_color``).
+    """
     from hashlib import md5
 
     from napari.utils.colormaps import Colormap
 
     colors = np.asarray(cmap(np.linspace(0, 1, 256)), dtype=float)
     digest = md5(colors.tobytes(), usedforsecurity=False).hexdigest()[:8]
-    return Colormap(colors, name=f"{getattr(cmap, 'name', 'stats')}_{digest}")
+    name = f"{getattr(cmap, 'name', 'stats')}_{digest}"
+    if transparent_below:
+        return Colormap(colors, name=f"{name}_transparent_below", low_color="transparent")
+    return Colormap(colors, name=name)

@@ -287,6 +287,22 @@ def test_heatmap_orientation_and_annotations() -> None:
     assert len(masked[1].data) == 2
 
 
+def test_heatmap_leaves_missing_and_masked_cells_empty() -> None:
+    matrix = np.array([[np.nan, 0.5], [2.0, -1.0]])
+    mask = np.array([[False, True], [False, False]])
+    image, text = ViewerModel().heatmap(matrix, vmin=0.0, vmax=1.0, annot=True, mask=mask)
+    low = image.contrast_limits[0]
+    np.testing.assert_array_equal(image.data[0], [1.0, 0.0])  # bottom row (drawn last) is clipped to the limits
+    assert (image.data[1] < low).all()  # NaN and masked cells sit below the limits
+    assert image.colormap.low_color[3] == 0  # ... where the colormap draws nothing
+    np.testing.assert_allclose(image.colormap.map(np.array([low - 1.0]))[0], [0, 0, 0, 0])
+    assert list(text.text) == ["2", "-1"]  # empty cells are not annotated
+
+    plain = ViewerModel().heatmap(np.array([[1.0, 2.0]]))[0]
+    np.testing.assert_array_equal(plain.data, [[1.0, 2.0]])  # complete matrices keep their values
+    assert plain.colormap.low_color is None or plain.colormap.low_color[3] != 0
+
+
 def test_clustermap_reorders_and_draws_dendrograms() -> None:
     rng = np.random.default_rng(1)
     matrix = np.vstack((rng.normal(0, 0.1, (3, 4)), rng.normal(5, 0.1, (3, 4))))[[0, 3, 1, 4, 2, 5]]

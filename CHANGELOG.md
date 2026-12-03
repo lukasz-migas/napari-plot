@@ -18,6 +18,8 @@
 - Image appearance changes (contrast limits, colormap, gamma, ...) and zoom-level (`scale_factor`) events no longer recompute the data extent of every layer.
 - Updating the data or colors of `Bar` and `Areas` layers no longer recompiles their shader program.
 - Plot cells no longer redraw their view when their axis direction is set to the value it already has.
+- `heatmap` and `clustermap` leave masked and missing (NaN) cells empty; some GPUs drew them in the lowest color of the colormap.
+- Colorbars show only the in-range scale of their colormap (no gap at the end when the colormap has a transparent low or high color).
 
 ## Added
 

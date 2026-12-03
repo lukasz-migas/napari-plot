@@ -28,6 +28,21 @@ _PADDING = 8
 _SAMPLES = 256
 
 
+def _in_range(colormap: ty.Any) -> ty.Any:
+    """Return `colormap` without low / high colors: the bar shows only the in-range scale, and its end samples can fall
+    just outside it on the GPU (e.g. a transparent low color would leave a gap at the end of the bar)."""
+    if colormap.low_color is None and colormap.high_color is None:
+        return colormap
+    from napari.utils.colormaps import Colormap
+
+    return Colormap(
+        colormap.colors,
+        controls=colormap.controls,
+        interpolation=colormap.interpolation,
+        name=f"{colormap.name}_in_range",
+    )
+
+
 class VispyColorBarVisual:
     """Render a live color scale in a right or bottom gutter."""
 
@@ -111,7 +126,7 @@ class VispyColorBarVisual:
         gradient = fractions[::-1, None] if vertical else fractions[None, :]
         self._bar.img.set_data(np.asarray(gradient, dtype=np.float32))
         self._bar.img.clim = (0, 1)
-        self._bar.set_cmap(_napari_cmap_to_vispy(model.colormap))
+        self._bar.set_cmap(_napari_cmap_to_vispy(_in_range(model.colormap)))
         self._bar.set_gamma(model.gamma)
 
         style = self._viewer.axis

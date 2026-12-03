@@ -75,7 +75,7 @@ def heatmap(
     annot_color : color, optional
         Annotation color; by default chosen per cell for contrast.
     mask : bool array-like, optional
-        Cells where True are not drawn or annotated.
+        Cells where True are not drawn or annotated (like missing values).
     xticklabels, yticklabels : bool, int, list or "auto"
         Tick labels as in seaborn (int labels every n-th cell).
     cbar : bool
@@ -100,11 +100,17 @@ def heatmap(
     low, high = float(mapper.vmin), float(mapper.vmax)
     if high <= low:
         high = low + 1.0
+    image, empty = values, ~np.isfinite(values)
+    if empty.any():
+        # GPUs do not reliably detect NaN in shaders (some draw it in the lowest color), so masked and missing cells
+        # get a value below the color limits that the colormap leaves transparent; other cells are clipped to the
+        # limits, which is how they are drawn anyway
+        image = np.where(empty, low - (high - low), np.clip(values, low, high))
     metadata = cm.group_metadata(group)
     layers: list[Layer | None] = [
         viewer.add_image(
-            values[::-1],  # plot y axis points up, seaborn draws the first row at the top
-            colormap=colormap_from_mpl(mapper.cmap),
+            image[::-1],  # plot y axis points up, seaborn draws the first row at the top
+            colormap=colormap_from_mpl(mapper.cmap, transparent_below=bool(empty.any())),
             contrast_limits=(low, high),
             name=name,
             metadata=metadata,
