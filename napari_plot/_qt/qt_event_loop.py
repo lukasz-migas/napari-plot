@@ -29,6 +29,13 @@ NAPARI_APP_ID = f"napari_plot.napari_plot.viewer.{__version__}"
 logger = logging.getLogger()
 
 
+def _sync_napari_icon_color() -> None:
+    """Set the icon colour of every napari theme to the icon colour of the active qtextra theme."""
+    color = THEMES.get_hex_color("icon")
+    for theme in _themes.values():
+        theme.icon = color
+
+
 def set_app_id(app_id):
     """Get app ID."""
     if os.name == "nt" and app_id and not getattr(sys, "frozen", False):
@@ -152,7 +159,8 @@ def get_app(
         notification_manager.notification_ready.connect(NapariQtNotification.show_notification)
         notification_manager.notification_ready.connect(show_console_notification)
 
-    # necessary to ensure that the theme svgs are rebuilt
+    # necessary to ensure that the theme svgs are rebuilt (with the qtextra icon colour)
+    _sync_napari_icon_color()
     for theme in _themes.values():
         build_theme_svgs(theme.id, "builtin")  # source is not correct here!
 
@@ -160,6 +168,8 @@ def get_app(
         # see docstring of `wait_for_workers_to_quit` for caveats on killing
         # workers at shutdown.
         app.aboutToQuit.connect(wait_for_workers_to_quit)
+        # keep napari's icon colour in sync with the qtextra theme
+        THEMES.evt_theme_icon_changed.connect(_sync_napari_icon_color)
 
         # Setup search paths for currently installed themes.
         for name in _themes:
