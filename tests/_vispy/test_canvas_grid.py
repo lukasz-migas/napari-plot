@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 from qtextra.widgets.qt_toolbar_mini import QtMiniToolbar
 from qtpy.QtCore import QPoint, Qt
-from vispy.scene import ViewBox, Widget
+from vispy.scene import Grid, ViewBox, Widget
 
 from napari_plot._qt.component_controls.qt_plot_display_controls import QtPlotDisplayControls
 from napari_plot._vispy.components.camera import make_rect
@@ -40,7 +40,17 @@ def _settle(qtbot, canvas: VispyCanvas) -> None:
     """Draw the canvas so the grid layout is solved."""
     canvas._scene_canvas.update()
     qtbot.wait(50)
-    canvas.grid._prepare_draw(canvas.grid)
+    # the cell grids are nested, and a slow runner may not have painted yet, so solve every level from the top
+    _solve_grids(canvas.grid)
+
+
+def _solve_grids(widget: Widget) -> None:
+    """Solve the layout of a widget and of every grid nested in it, parents first."""
+    if isinstance(widget, Grid):
+        widget._prepare_draw(widget)
+    for child in widget.children:
+        if isinstance(child, Widget):
+            _solve_grids(child)
 
 
 def test_grid_puts_each_layer_in_its_own_cell(plot, qtbot) -> None:
