@@ -227,6 +227,8 @@ def test_embedded_qt_viewer_is_released_with_its_parent(qapp, monkeypatch):
     del host
     for _ in range(3):
         QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        # PyQt6 releases the slots of destroyed senders through ordinary posted events
+        qapp.processEvents()
         gc.collect()
 
     assert [ref() for ref in refs] == [None, None, None]
