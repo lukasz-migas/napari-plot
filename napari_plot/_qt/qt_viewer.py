@@ -9,6 +9,7 @@ import typing as ty
 import warnings
 import weakref
 from contextlib import contextmanager, suppress
+from functools import partial
 from pathlib import Path
 from types import FrameType
 from zipfile import BadZipFile
@@ -161,6 +162,15 @@ class QtViewer(QSplitter):
 
         for layer in self.viewer.layers:
             self._add_layer(layer)
+
+        # an embedded viewer is destroyed with its parent and never receives a close event
+        self.destroyed.connect(
+            partial(
+                _release_qt_viewer,
+                weakref.ref(self),
+                (self.controls, self.layers, self.layerButtons, self.viewerButtons, self.dims),
+            )
+        )
 
     def _leave_canvas(self):
         NapariQtViewer._leave_canvas(self)
@@ -822,9 +832,8 @@ class QtViewer(QSplitter):
         event : qtpy.QtCore.QCloseEvent
             Event from the Qt context.
         """
-        index = self._instances.index(self)
-        if index >= 0:
-            self._instances.pop(index)
+        with suppress(ValueError):
+            self._instances.remove(self)
         self.layers.close()
         # if the viewer.QtDims object is playing an axis, we need to terminate
         # the AnimationThread before close, otherwise it will cause a segFault
@@ -834,8 +843,28 @@ class QtViewer(QSplitter):
         self.canvas.delete()
         if self._console is not None:
             self.console.close()
-        self.dockConsole.deleteLater()
+        # the console dock only exists when the viewer was created with `dock_console=True`
+        dock_console = getattr(self, "dockConsole", None)
+        if dock_console is not None:
+            dock_console.deleteLater()
         event.accept()
+
+
+def _release_qt_viewer(viewer_ref: weakref.ref[QtViewer], widgets: tuple[QWidget, ...], *_args: ty.Any) -> None:
+    """Forget a destroyed viewer and delete its helper widgets that were never given a parent.
+
+    The layer list, layer controls, buttons and dims widgets are created without a parent so that an application
+    can place them in its own layout. Those left unplaced would otherwise outlive the viewer as hidden windows,
+    and the instance list would keep the viewer, its model and its canvas in memory.
+    """
+    qt_viewer = viewer_ref()
+    if qt_viewer is not None:
+        QtViewer._instances[:] = [instance for instance in QtViewer._instances if instance is not qt_viewer]
+    for widget in widgets:
+        # the wrapper raises RuntimeError when Qt already deleted the widget
+        with suppress(RuntimeError):
+            if widget.parent() is None:
+                widget.deleteLater()
 
 
 def _in_napari(n: int, frame: FrameType):

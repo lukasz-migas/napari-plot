@@ -146,7 +146,12 @@ class QtViewToolbar(QWidget):
 
     def _open_tools_menu(self):
         """Open menu of available tools."""
-        hp.show_menu(menu=create_tools_menu(self))
+        menu = create_tools_menu(self)
+        # built on every click, so delete it with its actions once it is hidden
+        for action in menu.actions():
+            action.setParent(menu)
+        menu.aboutToHide.connect(menu.deleteLater)
+        hp.show_menu(menu=menu)
 
 
 def create_tools_menu(parent: "QtViewToolbar") -> QMenu:
@@ -237,5 +242,5 @@ def create_tools_menu(parent: "QtViewToolbar") -> QMenu:
             action.setShortcutContext(Qt.ShortcutContext.WidgetShortcut)
 
     # ensures that only single tool can be selected at at ime
-    hp.make_menu_group(parent, *actions)
+    hp.make_menu_group(menu, *actions)
     return menu

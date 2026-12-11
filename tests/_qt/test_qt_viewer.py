@@ -1,5 +1,6 @@
 """Check QtViewer"""
 
+import gc
 import weakref
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -7,7 +8,7 @@ from unittest.mock import Mock
 import numpy as np
 import pytest
 from napari.components._viewer_constants import CanvasPosition
-from qtpy.QtCore import QEvent
+from qtpy.QtCore import QCoreApplication, QEvent
 from qtpy.QtGui import QFocusEvent, QGuiApplication
 from qtpy.QtWidgets import QVBoxLayout, QWidget
 
@@ -209,6 +210,43 @@ def test_remove_image(make_napari_plot_viewer):
     viewer.add_image(np.random.rand(10, 10))
     del viewer.layers[0]
     viewer.add_image(np.random.rand(10, 10))
+
+
+def test_embedded_qt_viewer_is_released_with_its_parent(qapp, monkeypatch):
+    """A viewer destroyed with its host must not stay registered or leave its unplaced helper widgets behind."""
+    monkeypatch.setattr("napari_plot._vispy.canvas.get_max_texture_sizes", lambda: (2048, 2048))
+    windows = set(qapp.topLevelWidgets())
+    host = QWidget()
+    viewer = ViewerModel()
+    qt_viewer = QtViewer(viewer, parent=host)
+    viewer.add_line(np.c_[np.arange(5), np.arange(5)])
+    refs = [weakref.ref(viewer), weakref.ref(qt_viewer), weakref.ref(qt_viewer.canvas)]
+
+    del viewer, qt_viewer
+    host.deleteLater()
+    del host
+    for _ in range(3):
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        gc.collect()
+
+    assert [ref() for ref in refs] == [None, None, None]
+    assert QtViewer._instances == []
+    assert set(qapp.topLevelWidgets()) - windows == set()
+
+
+def test_closing_embedded_qt_viewer_without_console_dock(qtbot, monkeypatch):
+    """Closing a viewer created without the console dock must not fail."""
+    monkeypatch.setattr("napari_plot._vispy.canvas.get_max_texture_sizes", lambda: (2048, 2048))
+    host = QWidget()
+    qtbot.addWidget(host)
+    qt_viewer = QtViewer(ViewerModel(), parent=host)
+    assert qt_viewer in QtViewer._instances
+
+    with qtbot.captureExceptions() as exceptions:
+        qt_viewer.close()
+
+    assert exceptions == []
+    assert qt_viewer not in QtViewer._instances
 
 
 def test_injection_uses_focused_embedded_qt_viewer(qtbot, monkeypatch):

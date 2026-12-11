@@ -94,3 +94,18 @@ def test_add_empty_layer_is_safe_in_qt_viewer(make_napari_plot_viewer, layer_nam
         assert not controls.selection_spin.isEnabled()
         layer.data = (np.asarray([0, 1]), np.asarray([1, 2]))
         assert controls.selection_spin.isEnabled()
+
+
+def test_add_layer_menu_is_deleted_after_every_use(qtbot) -> None:
+    """The menu is rebuilt on every click, so it must not pile up under the buttons."""
+    from qtpy.QtCore import QCoreApplication, QEvent
+    from qtpy.QtWidgets import QMenu
+
+    buttons = QtLayerButtons(ViewerModel())
+    qtbot.addWidget(buttons)
+    for _ in range(3):
+        buttons._open_add_layer_menu()
+        (menu,) = buttons.findChildren(QMenu)
+        menu.hide()
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    assert buttons.findChildren(QMenu) == []

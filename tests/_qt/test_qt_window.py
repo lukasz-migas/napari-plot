@@ -61,3 +61,18 @@ def test_drag_tool_menus_reflect_disabled_tool(make_napari_plot_viewer: Callable
         assert not window._menu_tool_none.isChecked()
     finally:
         viewer.close()
+
+
+def test_tools_menu_is_deleted_after_every_use(make_napari_plot_viewer: Callable[[], Viewer]) -> None:
+    """The toolbar menu is rebuilt on every click, so it and its actions must not pile up under the toolbar."""
+    from qtpy.QtCore import QCoreApplication, QEvent, QObject
+    from qtpy.QtWidgets import QMenu
+
+    toolbar = make_napari_plot_viewer().window._qt_viewer.viewerToolbar
+    n_children = len(toolbar.findChildren(QObject))
+    for _ in range(3):
+        toolbar._open_tools_menu()
+        (menu,) = toolbar.findChildren(QMenu)
+        menu.hide()
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    assert len(toolbar.findChildren(QObject)) == n_children

@@ -150,7 +150,10 @@ class QtLayerButtons(QFrame):
 
     def _open_add_layer_menu(self) -> None:
         """Open the complete layer creation menu."""
-        hp.show_menu(menu=create_add_layer_menu(self, self.viewer))
+        menu = create_add_layer_menu(self, self.viewer)
+        # built on every click, so delete it once it is hidden
+        menu.aboutToHide.connect(menu.deleteLater)
+        hp.show_menu(menu=menu)
 
 
 class QtViewerButtons(QFrame):
