@@ -12,7 +12,6 @@ import pytest
 from napari._qt.layer_controls.dynamic.qt_dynamic_layer_controls import QtDynamicLayerControls
 from napari.layers.base._base_constants import Blending
 from napari.settings import get_settings
-from napari.utils import _register
 from napari.utils._proxies import ReadOnlyWrapper
 from napari.utils.interactions import mouse_move_callbacks, mouse_press_callbacks, mouse_release_callbacks
 from napari.utils.key_bindings import KeymapHandler, coerce_keybinding
@@ -27,7 +26,7 @@ from napari_plot._qt.layer_controls.qt_layer_controls_container import (
     QtSharedLayerControls,
 )
 from napari_plot.components.dragtool import DragMode
-from napari_plot.components.viewer_model import ViewerModel
+from napari_plot.components.viewer_model import ViewerModel, create_add_method
 from napari_plot.layers import Scatter, Text
 
 
@@ -42,7 +41,7 @@ def test_viewer_model_aliases() -> None:
     assert viewer.canvas.size == (300, 500)
     viewer.canvas.size = (200, 400)
     assert viewer._canvas_size == (200, 400)
-    assert _register.create_func.__module__ == "napari.utils._register"
+    assert create_add_method.__module__ == "napari.utils._register"
 
 
 def test_metadata_labels_preserve_user_overrides() -> None:

@@ -22,7 +22,6 @@ from napari.components.cursor import Cursor, CursorStyle
 from napari.components.overlays import BrushCircleOverlay, TextOverlay
 from napari.components.tooltip import Tooltip
 from napari.layers.utils.stack_utils import split_channels
-from napari.utils._register import create_func as create_add_method
 from napari.utils.colormaps import ensure_colormap
 from napari.utils.events import Event, EventedDictNamespace, EventedModel, EventEmitter, disconnect_events
 from napari.utils.interactions import _discard_active_generators
@@ -70,6 +69,11 @@ from napari_plot.components.scene import Scene
 from napari_plot.components.tools import BoxTool, PolygonTool
 from napari_plot.utils.hover import HoverInfo, PixelMapper, format_coordinates
 from napari_plot.utils.utilities import get_min_max
+
+try:
+    from napari.utils._register import create_add_method
+except ImportError:  # napari 0.10.0
+    from napari.utils._register import create_func as create_add_method
 
 EXCLUDE_DICT = {
     "keymap",

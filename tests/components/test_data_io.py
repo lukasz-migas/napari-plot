@@ -62,10 +62,12 @@ def test_invalid_session_preserves_existing_layers(tmp_path: Path) -> None:
     assert list(viewer.layers) == [layer]
 
 
+@pytest.mark.usefixtures("mock_app_model")
 def test_open_with_native_reader(tmp_path: Path) -> None:
     from napari.plugins import _initialize_plugins
 
     # readers come from npe2 plugins, which are otherwise only discovered once a Qt viewer is created
+    _initialize_plugins.cache_clear()
     _initialize_plugins()
     data = np.arange(15, dtype=np.float64).reshape(3, 5)
     path = tmp_path / "image.npy"
