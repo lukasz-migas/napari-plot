@@ -1,9 +1,15 @@
+from __future__ import annotations
+
 from collections.abc import Callable
+from typing import TYPE_CHECKING
 
 from napari_plot._qt.qt_main_window import _QtMainWindow
 from napari_plot._qt.qt_toolbar import create_tools_menu
 from napari_plot.components.dragtool import DragMode
 from napari_plot.viewer import Viewer
+
+if TYPE_CHECKING:
+    from pytestqt.qtbot import QtBot
 
 
 def test_current_viewer(make_napari_plot_viewer, qapp):
@@ -76,3 +82,42 @@ def test_tools_menu_is_deleted_after_every_use(make_napari_plot_viewer: Callable
         menu.hide()
         QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
     assert len(toolbar.findChildren(QObject)) == n_children
+
+
+def test_napari_current_viewer_is_plot_viewer(make_napari_plot_viewer: Callable[[], Viewer]) -> None:
+    """napari finds the napari-plot viewer, e.g. when it creates a thread worker."""
+    from napari.viewer import current_viewer
+
+    viewer = make_napari_plot_viewer()
+    assert current_viewer() is viewer
+
+
+def test_napari_notification_is_shown(make_napari_plot_viewer: Callable[..., Viewer], qtbot: QtBot) -> None:
+    """napari notifications pop up over the napari-plot canvas."""
+    from napari._qt.dialogs.qt_notification import NapariQtNotification
+    from napari.utils.notifications import Notification
+
+    canvas = make_napari_plot_viewer(show=True).window._qt_viewer.canvas.native
+    NapariQtNotification.show_notification(Notification("message", "error"))
+    qtbot.waitUntil(lambda: len(canvas.findChildren(NapariQtNotification)) == 1)
+    canvas.findChild(NapariQtNotification).close()
+
+
+def test_status_update_after_close_is_ignored(make_napari_plot_viewer: Callable[[], Viewer], qtbot: QtBot) -> None:
+    """A status queued by the status thread before closing must not fail when it is delivered afterwards."""
+    from qtpy.QtCore import QThread
+
+    viewer = make_napari_plot_viewer()
+    status_changed = viewer.window._qt_window.status_thread.status_and_tooltip_changed
+
+    class EmitStatus(QThread):
+        def run(self) -> None:
+            status_changed.emit(("late", ""))
+
+    thread = EmitStatus()
+    thread.start()
+    thread.wait()
+    with qtbot.captureExceptions() as exceptions:
+        viewer.close()
+        qtbot.wait(20)
+    assert exceptions == []

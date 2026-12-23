@@ -31,7 +31,7 @@ from napari.utils.events import Event
 from napari.utils.misc import in_jupyter, running_as_constructor_app
 from napari.utils.notifications import Notification
 from napari.utils.task_status import Status, TaskStatusManager
-from qtpy.QtCore import QEvent, QEventLoop, QPoint, QProcess, QRect, Qt, Slot
+from qtpy.QtCore import QEvent, QEventLoop, QPoint, QProcess, QRect, Qt, Signal, Slot
 from qtpy.QtGui import QHideEvent, QIcon, QImage, QKeySequence, QShowEvent
 from qtpy.QtWidgets import (
     QAction,
@@ -80,10 +80,14 @@ class _QtMainWindow(QMainWindow):
     # *no* active windows, so we want to track the most recently active windows
     _instances: ty.ClassVar[list[_QtMainWindow]] = []
 
+    _show_notification = Signal(Notification)
+
     def __init__(self, viewer: Viewer, window: Window, parent=None) -> None:
         super().__init__(parent)
         self._ev = None
         self._window = window
+        # napari reads this attribute because this window is also in napari's own list of instances
+        self._viewer = viewer
         self._qt_viewer = QtViewer(
             viewer,
             dock_controls=True,
@@ -150,6 +154,8 @@ class _QtMainWindow(QMainWindow):
         self.status_thread = StatusChecker(viewer, parent=self)
         self.status_thread.status_and_tooltip_changed.connect(self.set_status_and_tooltip)
         viewer.cursor.events.position.connect(self.status_thread.trigger_status_update)
+
+        self._show_notification.connect(self._show_notification_impl)
 
         # Keep track of current instance
         _QtMainWindow._instances.append(self)
@@ -454,6 +460,14 @@ class _QtMainWindow(QMainWindow):
     def show_notification(notification: Notification):
         """Show notification coming from a thread."""
         NapariQtNotification.show_notification(notification)
+
+    def _show_notification_in_main_thread(self, notification: Notification) -> None:
+        """Show notification in the main thread; called by napari 0.10.1 and newer."""
+        self._show_notification.emit(notification)
+
+    def _show_notification_impl(self, notification: Notification) -> None:
+        """Show notification over the canvas."""
+        NapariQtNotification.from_notification(notification, parent=self._qt_viewer.canvas.native).show()
 
 
 class Window:
@@ -1437,6 +1451,10 @@ class Window:
 
     def _teardown(self):
         """Carry out various teardown tasks such as event disconnection."""
+        # the status thread may have queued an update that is only delivered once the window is gone
+        viewer = self._qt_viewer.viewer
+        viewer.events.status.disconnect(self._status_changed)
+        viewer.events.help.disconnect(self._help_changed)
 
     def close(self):
         """Close the viewer window and cleanup sub-widgets."""

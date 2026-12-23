@@ -67,7 +67,7 @@ cell.y_label = "Intensity"
 cell.ylim = (0, 1000)
 ```
 
-![Four synchronized plot cells](assets/gallery/show_grid_mode.png)
+![Four synchronized plot cells](assets/gallery/examples-show_grid_mode.jpg)
 
 Each line gets its own cell in this example. Grid cells can use independent axis
 settings while still sharing limits where direct comparison helps.
@@ -121,7 +121,7 @@ facets = viewer.catplot(data, x="day", y="total_bill", col="smoker", kind="box")
 facets.set_axis_labels(y_var="Total bill")
 ```
 
-![Box plots split by day and smoking status](assets/gallery/stats_boxplot.png)
+![Box plots split by day and smoking status](assets/gallery/examples-stats_boxplot.jpg)
 
 The plotting function creates Bar, MultiLine, and Scatter layers for the box,
 whiskers, and outliers. You can restyle or edit those layers through the usual

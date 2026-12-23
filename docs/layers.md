@@ -46,7 +46,7 @@ all markers or mapped from values with the layer's colormap options.
 points = viewer.scatter(time, intensity, name="peaks", size=7, face_color="orange")
 ```
 
-![Scatter points with per-point labels](assets/gallery/add_scatter_with_text.png)
+![Scatter points with per-point labels](assets/gallery/examples-add_scatter_with_text.jpg)
 
 The screenshot shows a points layer over an image. Its face colors and labels
 come from point feature values, while the border color maps a confidence value.
@@ -85,7 +85,7 @@ errors = viewer.errorbar(
 )
 ```
 
-![Measurement intervals around data points](assets/gallery/add_error_bars.png)
+![Measurement intervals around data points](assets/gallery/examples-add_error_bars.jpg)
 
 Use symmetric errors for a fixed tolerance. Use separate lower and upper rows
 when the uncertainty is asymmetric, as in the example above.
@@ -109,7 +109,7 @@ bars = viewer.vbar(
 viewer.axis.x_categories = ("control", "treated", "recovery")
 ```
 
-![Vertical and horizontal bars with a legend](assets/gallery/add_bars_and_legend.png)
+![Vertical and horizontal bars with a legend](assets/gallery/examples-add_bars_and_legend.jpg)
 
 Bar position and height stay in data units. The layer controls set fill, border,
 opacity, baseline, and per-bar widths.
@@ -147,7 +147,7 @@ rectangles = viewer.add_rectangles(
 )
 ```
 
-![Peak annotations and integration regions](assets/gallery/add_plot_annotations.png)
+![Peak annotations and integration regions](assets/gallery/examples-add_plot_annotations.jpg)
 
 The annotation example combines spans, reference lines, stems, a rectangle, and
 text. Each object remains a separate layer, so you can hide or restyle it from

@@ -3,6 +3,8 @@
 ## Improvements and fixes
 
 - Support napari `0.10.1`, which renamed the private helper used to create the `add_*` viewer methods. napari `0.10.0` still works.
+- With napari `0.10.1`, layer-control actions, thread workers and notifications work in napari-plot windows again.
+- A status update that arrives while a window is closing no longer raises an error.
 - Canvas overlays (text, annotations, legend) sharing a position are now tiled inside the plot area instead of overlapping, following napari's `viewer.canvas.overlay_tiling`.
 - Axis tick labels now follow their view when a layout change moves it without a resize (e.g. entering or leaving grid mode).
 - Closed legend visuals no longer react to legend changes.
