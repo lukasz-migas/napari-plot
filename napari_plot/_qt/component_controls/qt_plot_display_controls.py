@@ -34,14 +34,13 @@ class QtPlotDisplayControls(QObject):
         self._viewer = viewer
         self._name_overlays: set[LayerNameOverlay] = set()
         self.grid_btn = toolbar.add_qta_tool(
-            "mdi6.grid-off",
+            "mdi6.view-grid",
             tooltip="Toggle tiled grid view. Right-click for grid options.",
             checkable=True,
             check=viewer.canvas.grid.enabled,
             func=self._toggle_grid,
             func_menu=self._show_grid_menu,
         )
-        self.grid_btn.set_toggle_qta("mdi6.grid-off", "mdi6.grid")
         self.grid_menu = make_menu(self.grid_btn)
         self.group_by_metadata_action = make_menu_item(
             self.grid_btn, "Group by layer metadata", menu=self.grid_menu, checkable=True
@@ -61,7 +60,7 @@ class QtPlotDisplayControls(QObject):
             func_menu=open_label_settings,
         )
         self.colorbar_btn = toolbar.add_qta_tool(
-            "colorbar",
+            "mdi6.gradient-vertical",
             tooltip="Show/hide plot colorbar. Right-click for colorbar options.",
             checkable=True,
             check=viewer.colorbar.visible,

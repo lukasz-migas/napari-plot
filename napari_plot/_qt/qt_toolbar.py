@@ -30,35 +30,39 @@ class QtViewToolbar(QWidget):
         # create instance
         toolbar_right = QtMiniToolbar(qt_viewer, Qt.Orientation.Vertical, add_spacer=False)
         self.toolbar_right = toolbar_right
-        # view reset/clear
-        self.tools_erase_btn = toolbar_right.insert_qta_tool("erase", tooltip="Clear image", func=self._clear_canvas)
-        self.tools_zoomout_btn = toolbar_right.insert_qta_tool("zoom_out", tooltip="Zoom-out", func=self._reset_view)
-        # view modifiers
-        self.tools_clip_btn = toolbar_right.insert_qta_tool(
-            "screenshot",
-            tooltip="Copy figure to clipboard",
-            func=self.ref_qt_viewer().clipboard,
+        self.layers_btn = toolbar_right.add_qta_tool(
+            "layers",
+            tooltip="Display layer controls",
+            func=qt_viewer.on_toggle_controls_dialog,
         )
-        self.tools_camera_btn = toolbar_right.insert_qta_tool(
-            "zoom",
-            tooltip="Show camera controls",
-            checkable=False,
-            func=self._toggle_camera_controls,
+        self.tools_tool_btn = toolbar_right.add_qta_tool(
+            "mdi6.cursor-default-click-outline",
+            tooltip="Select plot interaction tool.",
+            func=self._open_tools_menu,
         )
-        self.tools_axis_btn = toolbar_right.insert_qta_tool(
-            "axes",
-            tooltip="Show axis controls",
-            checkable=False,
-            func=self._toggle_axis_controls,
+        self.tools_legend_btn = toolbar_right.add_qta_tool(
+            "mdi6.format-list-bulleted-square",
+            tooltip="Show/hide legend. Right-click to change legend settings.",
+            checkable=True,
+            check=viewer.legend.visible,
+            func=self._toggle_legend_visible,
+            func_menu=self._open_legend_controls,
         )
-        self.tools_text_btn = toolbar_right.insert_qta_tool(
+        viewer.legend.events.visible.connect(self._on_legend_visible)
+        self.tools_text_btn = toolbar_right.add_qta_tool(
             "text",
             tooltip="Show/hide text label",
             checkable=True,
+            check=viewer.text_overlay.visible,
             func=self._toggle_text_visible,
         )
-        self.tools_grid_btn = toolbar_right.insert_qta_tool(
-            "mdi6.grid-large",
+        self.tools_axis_btn = toolbar_right.add_qta_tool(
+            "axes",
+            tooltip="Show axis controls",
+            func=self._toggle_axis_controls,
+        )
+        self.tools_grid_btn = toolbar_right.add_qta_tool(
+            "mdi6.grid",
             tooltip="Show/hide plot grid lines. Right-click to change grid line settings.",
             checkable=True,
             check=viewer.grid_lines.visible,
@@ -66,27 +70,27 @@ class QtViewToolbar(QWidget):
             func_menu=self._open_grid_lines_controls,
         )
         viewer.grid_lines.events.visible.connect(self._sync_grid_lines_button)
-        self.tools_legend_btn = toolbar_right.insert_qta_tool(
-            "list",
-            tooltip="Show/hide legend. Right-click to change legend settings.",
-            checkable=True,
-            func=self._toggle_legend_visible,
-            func_menu=self._open_legend_controls,
-        )
-        self.tools_legend_btn.setChecked(self.ref_qt_viewer().viewer.legend.visible)
-        self.ref_qt_viewer().viewer.legend.events.visible.connect(self._on_legend_visible)
-        self.tools_tool_btn = toolbar_right.insert_qta_tool(
-            "tool",
-            tooltip="Select current tool.",
-            func=self._open_tools_menu,
-        )
-        self.layers_btn = toolbar_right.insert_qta_tool(
-            "layers",
-            tooltip="Display layer controls",
-            checkable=False,
-            func=self.ref_qt_viewer().on_toggle_controls_dialog,
-        )
         self.display_controls = QtPlotDisplayControls(toolbar_right, viewer)
+        toolbar_right.insert_button(
+            self.display_controls.grid_btn, toolbar_right.layout_.indexOf(self.tools_legend_btn), set_size=False
+        )
+        toolbar_right.insert_button(
+            self.display_controls.layer_labels_btn, toolbar_right.layout_.indexOf(self.tools_axis_btn), set_size=False
+        )
+        self.tools_clip_btn = toolbar_right.add_qta_tool(
+            "screenshot",
+            tooltip="Copy figure to clipboard",
+            func=qt_viewer.clipboard,
+        )
+        self.tools_camera_btn = toolbar_right.add_qta_tool(
+            "mdi6.tune-variant",
+            tooltip="Show camera controls",
+            func=self._toggle_camera_controls,
+        )
+        self.tools_zoomout_btn = toolbar_right.add_qta_tool(
+            "mdi6.fit-to-screen-outline", tooltip="Reset view", func=self._reset_view
+        )
+        self.tools_erase_btn = toolbar_right.add_qta_tool("erase", tooltip="Clear plot", func=self._clear_canvas)
         toolbar_right.add_spacer()
 
     def _clear_canvas(self):
